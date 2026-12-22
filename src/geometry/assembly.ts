@@ -111,6 +111,7 @@ export function analyseMember(part: SheetMetalPart) {
   const bulky = Math.min(size[1], size[2]) > 0.28 * Math.max(size[1], size[2]);
   const profile =
     stock ||
+    (long && bulky && part.faceCount === 6 && !part.flangeCount) ||
     (!sheet && long && (closed || (bulky && !part.bendCount) || part.verification.status === 'fail'));
   const kind: Kind = profile ? 'Profile' : 'Sheet metal';
   const cuts = ends.map((end) => {

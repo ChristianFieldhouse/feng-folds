@@ -43,6 +43,13 @@ it('distinguishes plain plates and bars and respects explicit names', () => {
 it('assigns distinct marks for each occurrence', () => {
   expect([0, 1, 99].map(mark)).toEqual(['P01', 'P02', 'P100']);
 });
+it('keeps solid stock with no opposing sheet faces out of flat-pattern validation', () => {
+  const bar = member('Base-Flange42', 45);
+  bar.faceCount = 6;
+  bar.flangeCount = 0;
+  bar.verification.status = 'fail';
+  expect(analyseMember(bar).kind).toBe('Profile');
+});
 
 it('subtracts the four bore walls but keeps both cut ends on a 100 × 100 × 5 box', () => {
   const p = member('SHS100x100x5', 100);

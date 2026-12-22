@@ -331,6 +331,7 @@ function extractMeshFromSolid(
 }
 
 export interface UnfoldOptions {
+  onProgress?: (done: number, total: number) => void;
   kFactor?: number;
   rootFlangeId?: number;
   fileName?: string;
@@ -422,6 +423,9 @@ export async function unfoldStepSheetMetal(
       );
       results.push(part);
       solidIdx++;
+      if (solidIdx % 10 === 0 || solidIdx === solidMetas.length) {
+        options.onProgress?.(solidIdx, solidMetas.length);
+      }
       solidExp.Next();
     }
     solidExp.delete();
@@ -585,6 +589,18 @@ function unfoldSingleSolid(
         const eid = getOrAddEdge(edge, fid);
         if (!edgeIds.includes(eid)) edgeIds.push(eid);
         samplePts.push(edges[eid].midpoint);
+        // Opposing semicircle midpoints alone are collinear on washers.
+        if (type === 'plane') {
+          const curve = new oc.BRepAdaptor_Curve(edge);
+          if (curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) {
+            for (const fraction of [0, 0.25, 0.75]) {
+              const point = curve.Value(curve.FirstParameter() + fraction * (curve.LastParameter() - curve.FirstParameter()));
+              samplePts.push({ x: point.X(), y: point.Y(), z: point.Z() });
+              point.delete();
+            }
+          }
+          curve.delete();
+        }
       }
       eExp.Next();
     }

@@ -61,6 +61,26 @@ interface UploadedStepFile {
   fileKey: string;
 }
 
+async function readLargeAssembly(text: string, fileName: string, kFactor: number, status: (s: string) => void) {
+  const worker = new Worker(new URL('../geometry/stepImport.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise<SheetMetalPart[]>((resolve, reject) => {
+      const parts: SheetMetalPart[] = [];
+      worker.onerror = e => reject(new Error(e.message || 'Could not load the STEP geometry worker.'));
+      worker.onmessageerror = () => reject(new Error('Could not transfer the assembly geometry.'));
+      worker.onmessage = ({ data }) => {
+        if (data.error) reject(new Error(data.error));
+        else if (data.complete) resolve(parts);
+        else if (data.parts) parts.push(...data.parts);
+        else status(`${fileName} · ${data.done}${data.total >= data.done ? ' / ' + data.total : ''} solids`);
+      };
+      worker.postMessage({ text, fileName, kFactor });
+    });
+  } finally {
+    worker.terminate();
+  }
+}
+
 interface ImportedOcctRecord {
   part: SheetMetalPart;
   solidIndexInFile: number;
@@ -195,14 +215,19 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
           files.length > 1 ? `${file.name} (${fIdx + 1}/${files.length})` : file.name
         );
         const text = await file.text();
-        const fileKey = storeStepFileForTabs(text);
-
-        const unfolded = await unfoldStepSheetMetal(text, {
+        const large = file.size >= 4_000_000 || (text.match(/MANIFOLD_SOLID_BREP\s*\(/gi)?.length ?? 0) > 50;
+        const unfolded = large ? await readLargeAssembly(text, file.name, defaults.kFactor, setLoadingLabel)
+          : await unfoldStepSheetMetal(text, {
           fileName: file.name,
           kFactor: defaults.kFactor,
         });
+        const assemblyOnly = large && unfolded.length > 1;
+        const fileKey = assemblyOnly ? '' : storeStepFileForTabs(text);
         // Preserve every occurrence in assembly coordinates before the flat-pattern list groups repeats.
         nextUploaded.push({ name: file.name, text, fileKey, parts: unfolded });
+        // The legacy linear-pressing list reparses the entire STEP and serializes
+        // links per part. The assembly workspace needs only the OCCT solids.
+        if (assemblyOnly) continue;
         const sheets = unfolded.filter(p => analyseMember(p).kind === 'Sheet metal');
         if (!sheets.length) continue;
 

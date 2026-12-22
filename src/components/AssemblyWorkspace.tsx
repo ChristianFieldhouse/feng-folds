@@ -4,7 +4,7 @@ import { analyseMember, Item, Kind, mark, mm } from '../geometry/assembly';
 import { MATERIAL_PRESETS } from '../presets';
 import type { SheetMetalProject } from '../types';
 import { exportAssemblyPDF, exportDrawingToPDF, exportSheetMetalFlatToDXF } from '../utils/exportUtils';
-import { AssemblyDrawing, gaPages } from './AssemblyDrawing';
+import { AssemblyDrawing, gaPages, rowsPerPage } from './AssemblyDrawing';
 import { SheetMetalDrawingSVG } from './SheetMetalDrawingSVG';
 
 export function AssemblyWorkspace({
@@ -36,6 +36,7 @@ export function AssemblyWorkspace({
   const pages = gaPages(items.length);
   const index = sheet - pages;
   const ga = index < 0;
+  const group = ga ? sheet : Math.floor(index / rowsPerPage);
   const item = items[Math.max(0, index)];
   const source = projects[Math.max(0, index)];
   const title = file.replace(/\.(step|stp)$/i, '');
@@ -137,81 +138,96 @@ export function AssemblyWorkspace({
               Review each suggested type and material before exporting. One drawing per solid, including
               repeats.
             </p>
-            {Array.from({ length: pages }, (_, i) => (
-              <button
-                key={i}
-                onClick={() => setSheet(i)}
-                className={
-                  'w-full rounded-md p-3 text-left font-semibold ' +
-                  (sheet === i ? 'bg-emerald-900 text-emerald-100' : 'bg-slate-800')
-                }
+            {pages > 1 && (
+              <select
+                aria-label="Drawing group"
+                value={group}
+                onChange={(e) => setSheet(Number(e.target.value))}
+                className="w-full rounded-md bg-slate-800 p-2 text-white"
               >
-                General arrangement {pages > 1 ? i + 1 : ''}
-              </button>
-            ))}
-            {items.map((p, i) => (
-              <div
-                key={i}
-                className={
-                  'rounded-md border p-2 ' +
-                  (i === index ? 'border-emerald-400 bg-slate-800' : 'border-slate-700')
-                }
-              >
-                <button
-                  className="flex w-full gap-2 text-left"
-                  title={p.name}
-                  onClick={() => setSheet(pages + i)}
-                >
-                  <span className="text-emerald-300">{mark(i)}</span>
-                  <span className="truncate">{p.name}</span>
-                </button>
-                <div className="my-1.5 flex items-center justify-between text-xs text-slate-400">
-                  <select
-                    aria-label={mark(i) + ' part type'}
-                    value={p.kind}
-                    className="rounded bg-slate-950 p-1 text-white"
-                    onChange={(e) => {
-                      update(i, { kind: e.target.value as Kind });
-                      setSheet(i + pages);
-                    }}
+                {Array.from({ length: pages }, (_, i) => (
+                  <option key={i} value={i}>
+                    GA-{i + 1} · {mark(i * rowsPerPage)} –{' '}
+                    {mark(Math.min(items.length, (i + 1) * rowsPerPage) - 1)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              onClick={() => setSheet(group)}
+              className={
+                'w-full rounded-md p-3 text-left font-semibold ' +
+                (ga ? 'bg-emerald-900 text-emerald-100' : 'bg-slate-800')
+              }
+            >
+              General arrangement {pages > 1 ? group + 1 : ''}
+            </button>
+            {items.map(
+              (p, i) =>
+                Math.floor(i / rowsPerPage) === group && (
+                  <div
+                    key={i}
+                    className={
+                      'rounded-md border p-2 ' +
+                      (i === index ? 'border-emerald-400 bg-slate-800' : 'border-slate-700')
+                    }
                   >
-                    <option>Sheet metal</option>
-                    <option>Profile</option>
-                  </select>
-                  {p.kind === 'Profile'
-                    ? 'L ' + mm(p.info.size[0]) + ' mm'
-                    : mm(p.part.thickness) + ' mm thick'}
-                </div>
-                <p className="text-xs text-slate-400">{p.material}</p>
-                {i === index && (
-                  <div className="space-y-1.5 text-xs text-slate-300">
-                    <span>{p.kind === p.info.kind ? p.info.reason : 'Manual selection'}</span>
-                    <input
-                      aria-label="Part name"
-                      className="w-full rounded bg-slate-950 p-1.5"
-                      value={p.name}
-                      onChange={(e) => update(i, { name: e.target.value })}
-                    />
-                    <select
-                      aria-label="Material"
-                      className="w-full rounded bg-slate-950 p-1.5"
-                      value={p.material}
-                      onChange={(e) => {
-                        const m = MATERIAL_PRESETS.find((m) => m.name === e.target.value)!;
-                        update(i, { material: m.name, density: m.density });
-                      }}
+                    <button
+                      className="flex w-full gap-2 text-left"
+                      title={p.name}
+                      onClick={() => setSheet(pages + i)}
                     >
-                      {MATERIAL_PRESETS.map((m) => (
-                        <option key={m.name}>{m.name}</option>
-                      ))}
-                    </select>
+                      <span className="text-emerald-300">{mark(i)}</span>
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                    <div className="my-1.5 flex items-center justify-between text-xs text-slate-400">
+                      <select
+                        aria-label={mark(i) + ' part type'}
+                        value={p.kind}
+                        className="rounded bg-slate-950 p-1 text-white"
+                        onChange={(e) => {
+                          update(i, { kind: e.target.value as Kind });
+                          setSheet(i + pages);
+                        }}
+                      >
+                        <option>Sheet metal</option>
+                        <option>Profile</option>
+                      </select>
+                      {p.kind === 'Profile'
+                        ? 'L ' + mm(p.info.size[0]) + ' mm'
+                        : mm(p.part.thickness) + ' mm thick'}
+                    </div>
+                    <p className="text-xs text-slate-400">{p.material}</p>
+                    {i === index && (
+                      <div className="space-y-1.5 text-xs text-slate-300">
+                        <span>{p.kind === p.info.kind ? p.info.reason : 'Manual selection'}</span>
+                        <input
+                          aria-label="Part name"
+                          className="w-full rounded bg-slate-950 p-1.5"
+                          value={p.name}
+                          onChange={(e) => update(i, { name: e.target.value })}
+                        />
+                        <select
+                          aria-label="Material"
+                          className="w-full rounded bg-slate-950 p-1.5"
+                          value={p.material}
+                          onChange={(e) => {
+                            const m = MATERIAL_PRESETS.find((m) => m.name === e.target.value)!;
+                            update(i, { material: m.name, density: m.density });
+                          }}
+                        >
+                          {MATERIAL_PRESETS.map((m) => (
+                            <option key={m.name}>{m.name}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    {p.kind === 'Sheet metal' && p.part.verification.status !== 'pass' && (
+                      <p className="text-xs text-amber-300">{p.part.verification.summary}</p>
+                    )}
                   </div>
-                )}
-                {p.kind === 'Sheet metal' && p.part.verification.status !== 'pass' && (
-                  <p className="text-xs text-amber-300">{p.part.verification.summary}</p>
-                )}
-              </div>
-            ))}
+                ),
+            )}
           </div>
           <div className="min-w-0">
             {ga || item.kind === 'Profile' ? (

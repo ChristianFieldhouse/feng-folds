@@ -4,7 +4,7 @@ import { DrawingBorder, DrawingTitleBlock } from './DrawingTemplate';
 import type { SheetMetalProject } from '../types';
 
 const tint = (p: Item) => (p.kind === 'Profile' ? '#bed4de' : '#f1c987');
-const rowsPerPage = 12;
+export const rowsPerPage = 12;
 export const gaPages = (count: number) => Math.ceil(count / rowsPerPage);
 
 type ViewProps = {
@@ -17,7 +17,145 @@ type ViewProps = {
   page?: number;
 };
 
+// A large GA can have hundreds of thousands of facets. Keep the drawing
+// annotations vector and reuse the same high-resolution geometry on each page.
+type Projection = {
+  image: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  centres: { x: number; y: number }[];
+};
+const gaCache = new WeakMap<Item[], Map<string, Projection>>();
+
+function largeProjection(items: Item[], axes: Vector3[], box: ViewProps['box'], iso: boolean) {
+  let cache = gaCache.get(items);
+  if (!cache) {
+    cache = new Map();
+    gaCache.set(items, cache);
+  }
+  const key = box.join(',');
+  const saved = cache.get(key);
+  if (saved) return saved;
+  const [left, top, w, h] = box;
+  const [u, v] = axes;
+  const p = new Vector3();
+  let l = Infinity,
+    r = -Infinity,
+    t = Infinity,
+    b = -Infinity;
+  const centres = items.map(({ part }) => {
+    const points = part.mesh.positions;
+    let x0 = Infinity,
+      x1 = -Infinity,
+      y0 = Infinity,
+      y1 = -Infinity;
+    for (let i = 0; i < points.length; i += 3) {
+      p.fromArray(points, i);
+      const x = p.dot(u),
+        y = -p.dot(v);
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+    l = Math.min(l, x0);
+    r = Math.max(r, x1);
+    t = Math.min(t, y0);
+    b = Math.max(b, y1);
+    return { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  });
+  const scale = Math.min((w - (iso ? 50 : 28)) / (r - l || 1), (h - 29) / (b - t || 1));
+  const X = (x: number) => w / 2 + (x - (l + r) / 2) * scale;
+  const Y = (y: number) => h / 2 + (y - (t + b) / 2) * scale;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * 12;
+  canvas.height = h * 12;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(12, 12);
+  ctx.fillStyle = 'white';
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 0.14;
+  for (const { part, kind } of items) {
+    ctx.strokeStyle = iso ? (kind === 'Profile' ? '#24658a' : '#ad6612') : '#22384a';
+    const edges = part.mesh.edgePositions;
+    ctx.beginPath();
+    for (let i = 0; i < edges.length; i += 6) {
+      p.fromArray(edges, i);
+      ctx.moveTo(X(p.dot(u)), Y(-p.dot(v)));
+      p.fromArray(edges, i + 3);
+      ctx.lineTo(X(p.dot(u)), Y(-p.dot(v)));
+    }
+    ctx.stroke();
+  }
+  const result = {
+    image: canvas.toDataURL('image/png'),
+    left: left + X(l),
+    top: top + Y(t),
+    width: r - l,
+    height: b - t,
+    centres: centres.map((c) => ({ x: left + X(c.x), y: top + Y(c.y) })),
+  };
+  cache.set(key, result);
+  return result;
+}
+
+function LargeView({ items, axes, box, label, iso, page }: ViewProps) {
+  const [left, top, w, h] = box;
+  const view = largeProjection(items, axes, box, !!iso);
+  const right = 2 * left + w - view.left,
+    bottom = 2 * top + h - view.top;
+  const first = (page ?? 0) * rowsPerPage;
+  const labels = view.centres.slice(first, first + rowsPerPage).map((c, i) => ({ ...c, id: first + i }));
+  return (
+    <g fontSize={3} fill="#192e40">
+      <image href={view.image} x={left} y={top} width={w} height={h} />
+      <text x={left + 3} y={top + 5} fontWeight="bold">
+        {label}
+      </text>
+      {!iso && (
+        <g textAnchor="middle">
+          <path
+            stroke="#64748b"
+            strokeWidth={0.16}
+            fill="none"
+            d={`M${view.left} ${bottom + 2}v7m0 -2H${right}m0 2v-7 M${right + 2} ${view.top}h7m-2 0V${bottom}m2 0h-7`}
+          />
+          <text x={left + w / 2} y={bottom + 11}>
+            {mm(view.width)}
+          </text>
+          <text transform={`translate(${right + 11} ${top + h / 2}) rotate(-90)`}>
+            {mm(view.height)}
+          </text>
+        </g>
+      )}
+      {iso &&
+        [false, true].map((side) => {
+          const group = labels.filter((c) => c.x > left + w / 2 === side).sort((a, b) => a.y - b.y);
+          return group.map((c, i) => {
+            const x = left + (side ? w - 7 : 7),
+              y = top + 10 + ((i + 0.5) * (h - 18)) / group.length;
+            return (
+              <g key={c.id}>
+                <line x1={x} y1={y} x2={c.x} y2={c.y} stroke="#192e40" strokeWidth={0.25} />
+                <circle cx={c.x} cy={c.y} r={0.85} />
+                <circle cx={x} cy={y} r={4.5} fill="white" stroke="#192e40" strokeWidth={0.3} />
+                <text x={x} y={y + 0.9} textAnchor="middle" fontSize={2.45}>
+                  {mark(c.id)}
+                </text>
+              </g>
+            );
+          });
+        })}
+    </g>
+  );
+}
+
 function View({ items, axes, box, label, iso, page, wall }: ViewProps) {
+  if (items.length > 50 && typeof document !== 'undefined') {
+    return <LargeView {...{ items, axes, box, label, iso, page }} />;
+  }
   const [left, top, w, h] = box;
   const [u, v] = axes;
   const depth = new Vector3().crossVectors(u, v);
@@ -114,11 +252,13 @@ function View({ items, axes, box, label, iso, page, wall }: ViewProps) {
         </g>
       )}
       {wall !== undefined && wall > 0 && (
-        <g transform={`translate(${X((l+r)/2)} ${Y(t)})`} aria-label="Wall thickness">
+        <g transform={`translate(${X((l + r) / 2)} ${Y(t)})`} aria-label="Wall thickness">
           {/* Outside arrows touch the two skins midway along the straight top wall. */}
           <line x1={0} x2={0} y1={-6} y2={wall * scale + 7} stroke="#192e40" strokeWidth={0.24} />
           <path d={`M0 0l-0.75 -2.8h1.5Z M0 ${wall * scale}l-0.75 2.8h1.5Z`} />
-          <text x={1.8} y={-2.1} fontSize={3.5} fontWeight={700}>{mm(wall)} mm</text>
+          <text x={1.8} y={-2.1} fontSize={3.5} fontWeight={700}>
+            {mm(wall)} mm
+          </text>
         </g>
       )}
       {[false, true].map((right) => {
