@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+*.local
+Chat.zip
+Pressing Example.pdf
+Pressing Example comparison.DXF
+*.STEP
+*.step
+WhatsApp Image*.jpeg
