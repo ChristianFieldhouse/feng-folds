@@ -247,6 +247,7 @@ export interface SheetMetalFlatPattern {
 }
 
 export interface SheetMetalMesh {
+  planarNormals?: Array<[number, number, number] | null>;
   positions: number[];     // flat [x,y,z, ...]
   normals: number[];       // flat [nx,ny,nz, ...]
   indices: number[];       // triangle indices

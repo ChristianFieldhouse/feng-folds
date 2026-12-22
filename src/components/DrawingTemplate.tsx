@@ -93,12 +93,13 @@ interface TitleBlockProps {
   titleBlock: TitleBlockInfo;
   material: string;
   finish: string;
-  flatAreaMm2: number;
+  flatAreaMm2?: number;
+  surfaceAreaMm2?: number;
   weightKg?: number;
   scale: string;
 }
 
-export function DrawingTitleBlock({ titleBlock, material, finish, flatAreaMm2, weightKg, scale }: TitleBlockProps) {
+export function DrawingTitleBlock({ titleBlock, material, finish, flatAreaMm2 = 0, surfaceAreaMm2, weightKg, scale }: TitleBlockProps) {
   // Title block anchor (bottom-right)
   const tbX = 265;
   const tbY = 251;
@@ -111,9 +112,9 @@ export function DrawingTitleBlock({ titleBlock, material, finish, flatAreaMm2, w
          fontSize={3.2} textAnchor="middle" fill="#111111">
         <rect width={60} height={6} fill="#fff" stroke="#111111" strokeWidth={0.35} />
         <line x1={38} y1={0} x2={38} y2={6} stroke="#111111" strokeWidth={0.35} />
-        <text x={19} y={4.15} fontSize={3}>Area, both sides (m²)</text>
+        <text x={19} y={4.15} fontSize={3}>{surfaceAreaMm2 === undefined ? 'Area, both sides (m²)' : 'Surface area (m²)'}</text>
         <text x={49} y={4.15} fontWeight={700}>
-          {((2 * flatAreaMm2) / 1_000_000).toFixed(4)}
+          {((surfaceAreaMm2 ?? 2 * flatAreaMm2) / 1_000_000).toFixed(4)}
         </text>
       </g>
 
@@ -236,7 +237,7 @@ export function DrawingTitleBlock({ titleBlock, material, finish, flatAreaMm2, w
         </text>
 
         <text x={tbX + 86.2} y={tbY + 13.0} fontSize={1.75} fontFamily="Arial, Helvetica, sans-serif" fill="#444444">TITLE:</text>
-        <text x={tbX + 115} y={tbY + 17.8} textAnchor="middle" fontSize={4.2} fontFamily="Arial, Helvetica, sans-serif" fill="#111111">
+        <text x={tbX + 115} y={tbY + 17.8} textAnchor="middle" fontSize={Math.min(4.2, 88 / Math.max(1, titleBlock.title.length))} fontFamily="Arial, Helvetica, sans-serif" fill="#111111">
           {titleBlock.title || 'Untitled Pressing'}
         </text>
 

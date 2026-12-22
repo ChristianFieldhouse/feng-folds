@@ -612,6 +612,8 @@ function unfoldSingleSolid(
 
   // Extract 3D mesh before cleanup
   const mesh = extractMeshFromSolid(oc, solid, faces, edges);
+  mesh.planarNormals = faces.map(f => f.type === 'plane' && f.normal
+    ? [f.normal.x, f.normal.y, f.normal.z] : null);
 
   // 3. Detect sheet thickness by area-weighted voting of opposing overlapping planar faces
   const planeFaces = faces.filter((f) => f.type === 'plane' && f.normal && f.origin);

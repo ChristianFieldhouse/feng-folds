@@ -25,6 +25,8 @@ import { EarsMode, PressingProject, SheetMetalPart, SheetMetalProject } from '..
 import { flatCurveToSvgPath } from './SheetMetalFlat2D';
 import { DrawingSheetSVG } from './DrawingSheetSVG';
 import { SheetMetalDrawingSVG } from './SheetMetalDrawingSVG';
+import { AssemblyWorkspace } from './AssemblyWorkspace';
+import { analyseMember } from '../geometry/assembly';
 import { buildPressingModelGroup } from './Preview3D';
 import { buildSheetMetalModelGroup } from './SheetMetalPreview3D';
 import { renderIsometricSnapshotPng } from '../utils/studio3D';
@@ -53,6 +55,7 @@ interface StepImporterPageProps {
 }
 
 interface UploadedStepFile {
+  parts: SheetMetalPart[];
   name: string;
   text: string;
   fileKey: string;
@@ -75,6 +78,7 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [uploadedFiles, setUploadedFiles] = useState<UploadedStepFile[]>([]);
+  const [assembly, setAssembly] = useState<UploadedStepFile | null>(null);
   const [importedRecords, setImportedRecords] = useState<ImportedOcctRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState<string>('');
@@ -192,12 +196,15 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
         );
         const text = await file.text();
         const fileKey = storeStepFileForTabs(text);
-        nextUploaded.push({ name: file.name, text, fileKey });
 
         const unfolded = await unfoldStepSheetMetal(text, {
           fileName: file.name,
           kFactor: defaults.kFactor,
         });
+        // Preserve every occurrence in assembly coordinates before the flat-pattern list groups repeats.
+        nextUploaded.push({ name: file.name, text, fileKey, parts: unfolded });
+        const sheets = unfolded.filter(p => analyseMember(p).kind === 'Sheet metal');
+        if (!sheets.length) continue;
 
         let extracted: ExtractedStepPart[] = [];
         try {
@@ -236,6 +243,7 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
         };
 
         unfolded.forEach((sm, sIdx) => {
+          if (!sheets.includes(sm)) return;
           const matchingLin = matchLinear(sm);
           const duplicate = nextRecords.find((existing) =>
             areSheetMetalPartsIdentical(existing.part, sm, existing.matchingLinear, matchingLin)
@@ -256,7 +264,7 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
         });
       }
 
-      if (nextRecords.length === 0) {
+      if (!nextUploaded.some(f=>f.parts.length)) {
         setParseError('No 3D solid bodies found in the uploaded STEP file(s).');
         return;
       }
@@ -265,6 +273,10 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
       setImportedRecords(nextRecords);
       setPartNames({});
       setPartQuantities({});
+      if (files.length === 1 && (nextUploaded[0].parts.length > 1 || nextRecords.length === 0)) {
+        setAssembly(nextUploaded[0]);
+        return;
+      }
 
       // Convenience fast-path: if a single file with 1 unique non-linear 3D part is dropped, open it straight away
       if (files.length === 1 && nextRecords.length === 1 && nextRecords[0].detectedQty === 1) {
@@ -378,6 +390,10 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
     setTimeout(() => setCopiedAll(false), 2200);
   };
 
+  if (assembly) return <AssemblyWorkspace file={assembly.name}
+    projects={assembly.parts.map((p,i)=>buildSheetMetalProject(p,i,assembly.text))}
+    close={()=>setAssembly(null)} />;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-slate-950 text-slate-100">
       <div className="mx-auto w-full max-w-6xl space-y-5 p-4 sm:p-6">
@@ -387,13 +403,12 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
             <div className="flex items-center gap-2">
               <Layers className="h-5 w-5 text-emerald-400" />
               <h2 className="text-lg font-bold tracking-tight text-white">
-                STEP Sheet Metal Importer &amp; 3D Unfolder
+                STEP · Sheet Metal, Weldments &amp; Assemblies
               </h2>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
               Drop any <code className="text-slate-200">.STEP</code> part or multi-body assembly
-              (multi-axis bends, curved cutouts, B-splines, or linear pressings) — unfolded 100%
-              locally in your browser with OpenCASCADE WASM.
+              to generate individual drawings and a general arrangement. Files are processed locally.
             </p>
           </div>
           <button
@@ -580,6 +595,9 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
           </div>
         )}
 
+        {uploadedFiles.filter(f=>f.parts.length).map((f,i)=><button key={i}
+          className="mr-2 rounded-md bg-emerald-400 px-3 py-2 text-sm font-semibold text-slate-950"
+          onClick={()=>setAssembly(f)}>Drawings &amp; GA · {f.name} ({f.parts.length} parts)</button>)}
         {/* Unified Unfolded Parts Grid */}
         {unifiedEntries.length > 0 && (
           <div className="space-y-3">

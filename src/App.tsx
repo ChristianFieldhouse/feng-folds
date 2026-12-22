@@ -378,7 +378,7 @@ export const App: React.FC = () => {
                   ? 'bg-emerald-600 text-white shadow'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
-              title="Import & unfold any 3D sheet metal STEP part or assembly"
+              title="Import STEP sheets, weldment profiles and assemblies"
             >
               <Layers className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">STEP Import</span>

@@ -42,10 +42,7 @@ export interface GeneratedFile {
 /**
  * Generates the live A3 SVG drawing sheet as a crisp vector A3 PDF blob (420 x 297 mm).
  */
-export async function buildDrawingPDFBlob(
-  svgEl: SVGSVGElement,
-  title: string
-): Promise<GeneratedFile> {
+async function appendDrawing(doc: jsPDF, svgEl: SVGSVGElement) {
   // Clone SVG so we can set explicit mm dimensions and strip any interactive hover artifacts
   const clone = svgEl.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('width', `${SHEET_W}mm`);
@@ -74,13 +71,6 @@ export async function buildDrawingPDFBlob(
     })
   );
 
-  const doc = new jsPDF({
-    orientation: 'landscape',
-    unit: 'mm',
-    format: 'a3',
-    compress: true,
-  });
-
   await doc.svg(clone, {
     x: 0,
     y: 0,
@@ -88,6 +78,24 @@ export async function buildDrawingPDFBlob(
     height: SHEET_H,
   });
 
+}
+
+function drawingDocument() {
+  return new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a3', compress: true });
+}
+
+export async function exportAssemblyPDF(count: number, render: (i: number) => SVGSVGElement, title: string) {
+  const doc = drawingDocument();
+  for (let i=0; i<count; i++) {
+    if (i) doc.addPage('a3', 'landscape');
+    await appendDrawing(doc, render(i));
+  }
+  triggerDownload(doc.output('blob'), safeFilename(title, 'pdf'));
+}
+
+export async function buildDrawingPDFBlob(svgEl: SVGSVGElement, title: string): Promise<GeneratedFile> {
+  const doc = drawingDocument();
+  await appendDrawing(doc, svgEl);
   const blob = doc.output('blob');
   return {
     blob,

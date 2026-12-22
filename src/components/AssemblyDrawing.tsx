@@ -1,0 +1,271 @@
+import { Vector3 } from 'three';
+import { Item, mark, mm, world } from '../geometry/assembly';
+import { DrawingBorder, DrawingTitleBlock } from './DrawingTemplate';
+import type { SheetMetalProject } from '../types';
+
+const tint = (p: Item) => (p.kind === 'Profile' ? '#bed4de' : '#f1c987');
+const rowsPerPage = 12;
+export const gaPages = (count: number) => Math.ceil(count / rowsPerPage);
+
+type ViewProps = {
+  items: Item[];
+  axes: Vector3[];
+  box: [number, number, number, number];
+  label: string;
+  iso?: boolean;
+  page?: number;
+};
+
+function View({ items, axes, box, label, iso, page }: ViewProps) {
+  const [left, top, w, h] = box;
+  const [u, v] = axes;
+  const depth = new Vector3().crossVectors(u, v);
+  const project = (a: number[], i: number) => {
+    const p = new Vector3().fromArray(a, i);
+    return { x: p.dot(u), y: -p.dot(v), z: p.dot(depth) };
+  };
+  let l = Infinity,
+    r = -Infinity,
+    t = Infinity,
+    b = -Infinity;
+  const models = items.map((item) => {
+    const { positions, indices, edgePositions } = item.part.mesh;
+    const points = [];
+    let x0 = Infinity,
+      x1 = -Infinity,
+      y0 = Infinity,
+      y1 = -Infinity;
+    for (let i = 0; i < positions.length; i += 3) {
+      const p = project(positions, i);
+      x0 = Math.min(x0, p.x);
+      x1 = Math.max(x1, p.x);
+      y0 = Math.min(y0, p.y);
+      y1 = Math.max(y1, p.y);
+      points.push(p);
+    }
+    l = Math.min(l, x0);
+    r = Math.max(r, x1);
+    t = Math.min(t, y0);
+    b = Math.max(b, y1);
+    return { item, points, indices, edgePositions, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+  });
+  const pad = page === undefined ? 14 : 25;
+  const scale = Math.min((w - 2 * pad) / (r - l || 1), (h - 29) / (b - t || 1));
+  const X = (x: number) => left + w / 2 + (x - (l + r) / 2) * scale;
+  const Y = (y: number) => top + h / 2 + (y - (b + t) / 2) * scale;
+  const xy = (p: { x: number; y: number }) => mm(X(p.x)) + ',' + mm(Y(p.y));
+  const triangles: { d: string; z: number; fill: string }[] = [];
+  const paths = models.map(({ points, indices, item, edgePositions }) => {
+    if (iso)
+      for (let i = 0; i < indices.length; i += 3) {
+        const a = points[indices[i]],
+          b = points[indices[i + 1]],
+          c = points[indices[i + 2]];
+        if ((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y) >= 0) continue;
+        triangles.push({
+          d: 'M' + xy(a) + 'L' + xy(b) + ' ' + xy(c) + 'Z',
+          z: (a.z + b.z + c.z) / 3,
+          fill: tint(item),
+        });
+      }
+    const lines = new Set<string>();
+    for (let i = 0; i < edgePositions.length; i += 6) {
+      const a = xy(project(edgePositions, i)),
+        b = xy(project(edgePositions, i + 3));
+      if (a !== b) lines.add('M' + (a < b ? a + 'L' + b : b + 'L' + a));
+    }
+    return [...lines].join('');
+  });
+  const labels = models
+    .map((m, i) => ({ ...m, i }))
+    .filter((m) => page !== undefined && Math.floor(m.i / rowsPerPage) === page);
+  return (
+    <g fontSize={3} fill="#192e40">
+      <text x={left + 3} y={top + 5} fontWeight="bold">
+        {label}
+      </text>
+      {triangles
+        .sort((a, b) => a.z - b.z)
+        .map((p, i) => (
+          <path key={i} d={p.d} fill={p.fill} stroke={p.fill} strokeWidth={0.08} />
+        ))}
+      {paths.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          fill="none"
+          stroke={iso ? '#385569' : '#182e3f'}
+          strokeWidth={iso ? 0.14 : 0.23}
+        />
+      ))}
+      {!iso && (
+        <g textAnchor="middle">
+          <path
+            stroke="#64748b"
+            strokeWidth={0.16}
+            fill="none"
+            d={`M${X(l)} ${Y(b) + 2}v7m0 -2H${X(r)}m0 2v-7 M${X(r) + 2} ${Y(t)}h7m-2 0V${Y(b)}m2 0h-7`}
+          />
+          <text x={left + w / 2} y={Y(b) + 11}>
+            {mm(r - l)}
+          </text>
+          <text transform={`translate(${X(r) + 11} ${top + h / 2}) rotate(-90)`}>{mm(b - t)}</text>
+        </g>
+      )}
+      {[false, true].map((right) => {
+        const side = labels.filter((m) => X(m.x) > left + w / 2 === right).sort((a, b) => a.y - b.y);
+        return side.map((m, j) => {
+          const x = left + (right ? w - 7 : 7),
+            y = top + 10 + ((j + 0.5) * (h - 18)) / side.length;
+          return (
+            <g key={m.i}>
+              <path d={`M${x} ${y}L${X(m.x)} ${Y(m.y)}`} stroke="#395361" strokeWidth={0.24} />
+              <circle cx={X(m.x)} cy={Y(m.y)} r={0.7} />
+              <circle cx={x} cy={y} r={4.4} fill="white" stroke="#395361" strokeWidth={0.3} />
+              <text x={x} y={y + 1} fontSize={2.7} textAnchor="middle">
+                {mark(m.i)}
+              </text>
+            </g>
+          );
+        });
+      })}
+    </g>
+  );
+}
+
+export function AssemblyDrawing({
+  items,
+  project,
+  page,
+  index,
+  svgRef,
+}: {
+  items: Item[];
+  project: SheetMetalProject;
+  page: number;
+  index: number;
+  svgRef: React.RefObject<SVGSVGElement | null>;
+}) {
+  const ga = index < 0;
+  const list = ga ? items : [items[index]];
+  const [x, y, z] = ga ? world : list[0].info.axes;
+  const iso = [
+    x.clone().addScaledVector(z, 0.56).normalize(),
+    y.clone().addScaledVector(x, -0.28).addScaledVector(z, 0.5).normalize(),
+  ];
+  const from = page * rowsPerPage;
+  const { info } = list[0];
+  return (
+    <svg
+      ref={svgRef}
+      viewBox="0 0 420 297"
+      className="w-full bg-white"
+      fontFamily="Arial, sans-serif"
+      fill="#142b3c"
+    >
+      <rect width={420} height={297} fill="white" />
+      <DrawingBorder />
+      <text x={16} y={20} fontSize={4.4} fontWeight="bold">
+        {ga ? 'GENERAL ARRANGEMENT' : 'WELDMENT PROFILE'} / {project.titleBlock.dwgNo}
+      </text>
+      <text x={405} y={20} textAnchor="end" fontSize={3}>
+        ALL DIMENSIONS IN mm / VIEWS FITTED INDIVIDUALLY
+      </text>
+      <View
+        items={list}
+        axes={[x, y]}
+        box={[15, 24, ga ? 189 : 252, ga ? 137 : 103]}
+        label={ga ? 'FRONT · XY' : 'ELEVATION'}
+      />
+      <View
+        items={list}
+        axes={[x, z]}
+        box={[15, ga ? 164 : 131, ga ? 189 : 252, ga ? 78 : 108]}
+        label={ga ? 'PLAN · XZ' : 'PLAN'}
+      />
+      <View
+        items={list}
+        axes={[z, y]}
+        box={ga ? [207, 164, 103, 78] : [271, 24, 134, 103]}
+        label={ga ? 'SIDE · ZY' : 'END VIEW'}
+      />
+      <View
+        items={list}
+        axes={iso}
+        box={ga ? [207, 24, 198, 137] : [271, 131, 134, 108]}
+        label="ISOMETRIC"
+        iso
+        page={ga ? page : undefined}
+      />
+      {ga ? (
+        <g fontSize={3}>
+          <text x={315} y={170} fontWeight="bold">
+            PARTS LIST / {page + 1} OF {gaPages(items.length)}
+          </text>
+          <text x={315} y={176} fontSize={2.6}>
+            MARK
+          </text>
+          <text x={329} y={176} fontSize={2.6}>
+            PART
+          </text>
+          <text x={380} y={176} fontSize={2.6}>
+            L / THK
+          </text>
+          {items.slice(from, from + rowsPerPage).map((p, i) => (
+            <g key={i} transform={`translate(315 ${181 + 5.2 * i})`}>
+              <rect x={0} y={-3.3} width={11} height={4.6} fill={tint(p)} />
+              <text x={2}>{mark(from + i)}</text>
+              <text x={14} fontSize={Math.min(2.8, 79 / Math.max(1, p.name.length))}>
+                {p.name.slice(0, 40)}
+              </text>
+              <text x={65} fontSize={2.65}>
+                {p.kind === 'Profile' ? 'L ' + mm(p.info.size[0]) : 'T ' + mm(p.part.thickness)}
+              </text>
+            </g>
+          ))}
+          <text x={17} y={255} fontSize={3.5} fontWeight="bold">
+            {items.length} COMPONENTS / ONE PER MARK
+          </text>
+          <text x={17} y={263}>
+            Blue = profile, L = overall length. Amber = sheet metal, T = thickness.
+          </text>
+          <text x={17} y={271}>
+            See individual part drawings for materials and details. Dimensions show overall extents.
+          </text>
+          <text x={17} y={279}>
+            Area is the sum of individual part areas before assembly.
+          </text>
+        </g>
+      ) : (
+        <g fontSize={3.5}>
+          <text x={17} y={251} fontWeight="bold">
+            {list[0].name.slice(0, 65)}
+          </text>
+          <text x={17} y={260}>
+            OVERALL LENGTH {mm(info.size[0])} mm / SECTION ENVELOPE{' '}
+            {info.size.slice(1).map(mm).join(' × ')} mm
+            {info.wall ? '   /   WALL   ' + mm(info.wall) + ' mm' : ''}
+          </text>
+          <text x={17} y={269}>
+            END ANGLES FROM SQUARE LEFT {info.cuts[0]} RIGHT {info.cuts[1]}
+          </text>
+          <text x={17} y={278} fontSize={3}>
+            Check end preparation and internal features against STEP. Area includes internal and cut
+            faces.
+          </text>
+        </g>
+      )}
+      <DrawingTitleBlock
+        titleBlock={project.titleBlock}
+        material={project.material}
+        finish={project.finish}
+        scale="NTS"
+        surfaceAreaMm2={list.reduce(
+          (s, p) => s + (p.kind === 'Profile' ? p.part.surfaceAreaMm2 : 2 * p.part.flat.flatAreaMm2),
+          0,
+        )}
+        weightKg={list.reduce((s, p) => s + p.part.volumeMm3 * p.density * 1e-9, 0)}
+      />
+    </svg>
+  );
+}

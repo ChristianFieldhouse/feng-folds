@@ -205,6 +205,30 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
   const tblX = 274;
   const tblY = 140;
   const tblW = 132;
+  // Many STEP writers split full circles into two semicircles.
+  const features = useMemo(() => {
+    if (bends.length) return [];
+    const rows: { label: string; x: number; y: number; diameter?: number }[] = [];
+    const circles = new Map<string, number>();
+    for (const c of cutCurves) {
+      if (c.kind === 'line') {
+        for (const [x,y] of [[c.x1!,c.y1!],[c.x2!,c.y2!]]) {
+          if (!rows.some(p=>Math.hypot(p.x-x,p.y-y)<0.001)) rows.push({label:'Corner',x,y});
+        }
+      } else if (c.kind === 'circle' || c.kind === 'arc') {
+        const x=c.cx!, y=c.cy!, radius=c.r!;
+        const key=[x,y,radius].map(v=>v.toFixed(4)).join(',');
+        const delta=(c.endAngle!-c.startAngle!)*(c.ccw?1:-1);
+        const turn=2*Math.PI;
+        const sweep=c.kind==='circle'||Math.abs(delta)>=turn-1e-6 ? turn : (delta+turn)%turn;
+        const total=(circles.get(key)??0)+sweep;
+        circles.set(key,total);
+        if(Math.abs(total-turn)<1e-5) rows.push({label:'Circle',x,y,diameter:2*radius});
+      }
+      if(rows.length>14) break;
+    }
+    return rows;
+  },[cutCurves,bends]);
 
   return (
     <svg
@@ -484,7 +508,17 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
       </g>
 
       {/* ==================== BEND TABLE (MIDDLE RIGHT) ==================== */}
-      <g>
+      {features.length ? <g fontFamily="Arial, sans-serif" fill="#142b3c" fontSize={3}>
+        <text x={tblX} y={tblY-1.5} fontWeight="bold">FLAT COORDINATES · FROM LOWER LEFT (mm)</text>
+        <rect x={tblX} y={tblY} width={tblW} height={6} fill="#e2e8f0"/>
+        {['Feature','X','Y','Diameter'].map((v,i)=><text key={v} x={tblX+2+i*32} y={tblY+4.2}>{v}</text>)}
+        {features.slice(0,14).map((p,i)=><g key={i} transform={`translate(${tblX} ${tblY+6+i*6})`}>
+          <path d="M0 6H132" stroke="#b2beca" strokeWidth={0.18}/>
+          {[p.label,p.x.toFixed(2),p.y.toFixed(2),p.diameter?.toFixed(2)??'–'].map((v,j)=>
+            <text key={j} x={2+j*32} y={4.1}>{v}</text>)}
+        </g>)}
+        {features.length>14 && <text x={tblX} y={tblY+96}>Partial list. See DXF for full contour.</text>}
+      </g> : <g>
         <text x={tblX} y={tblY - 1.5} fontSize={3.2} fontWeight={700} fontFamily="sans-serif" fill="#0f172a">
           BEND TABLE ({bends.length} BENDS · {part.flangeCount} FLANGES)
         </text>
@@ -535,14 +569,14 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
             </g>
           );
         })}
-      </g>
+      </g>}
 
       {/* ==================== FABRICATION NOTES (BOTTOM LEFT) ==================== */}
       <g fontSize={2.6} fontFamily="sans-serif" fill="#334155">
         <text x={16} y={258} fontWeight={700} fill="#0f172a">NOTES:</text>
         <text x={16} y={262.5}>1. ALL DIMENSIONS IN MILLIMETERS. DEBURR ALL SHARP EDGES.</text>
         <text x={16} y={266.8}>2. FLAT BLANK: {width.toFixed(1)} × {height.toFixed(1)} mm ({part.thickness.toFixed(2)} mm THICK, K={kFactor}).</text>
-        <text x={16} y={271.1}>3. GREEN DASHED = BEND UP (TOWARD VIEWER); BLUE DASHED = BEND DOWN.</text>
+        <text x={16} y={271.1}>{bends.length ? '3. GREEN DASHED = BEND UP (TOWARD VIEWER); BLUE DASHED = BEND DOWN.' : '3. SEE FLAT DXF FOR FULL CUT CONTOUR.'}</text>
         <text x={16} y={275.4}>4. ESTIMATED MASS: {weightKg.toFixed(2)} kg ({material} @ {densityKgPerM3} kg/m³).</text>
       </g>
 
