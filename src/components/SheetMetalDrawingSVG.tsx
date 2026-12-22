@@ -166,9 +166,9 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
 
   // Isometric view box (top right: X 274..406, Y 18..136)
   const isoX = 274;
-  const isoY = 18;
+  const isoY = bends.length ? 18 : 22;
   const isoW = 132;
-  const isoH = 116;
+  const isoH = bends.length ? 116 : 213;
 
   const iso = useMemo(
     () =>
@@ -182,7 +182,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
         isoW,
         isoH - 8
       ),
-    [part.mesh]
+    [part.mesh, isoY, isoH]
   );
 
   const bendDims = useMemo(() => computeBendEdgeDimensions(part.flat), [part.flat]);
@@ -212,12 +212,12 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
   // Many STEP writers split full circles into two semicircles.
   const features = useMemo(() => {
     if (bends.length) return [];
-    const rows: { label: string; x: number; y: number; diameter?: number }[] = [];
+    const rows: { x: number; y: number; diameter?: number }[] = [];
     const circles = new Map<string, number>();
     for (const c of cutCurves) {
       if (c.kind === 'line') {
         for (const [x,y] of [[c.x1!,c.y1!],[c.x2!,c.y2!]]) {
-          if (!rows.some(p=>Math.hypot(p.x-x,p.y-y)<0.001)) rows.push({label:'Corner',x,y});
+          if (!rows.some(p=>Math.hypot(p.x-x,p.y-y)<0.001)) rows.push({x,y});
         }
       } else if (c.kind === 'circle' || c.kind === 'arc') {
         const x=c.cx!, y=c.cy!, radius=c.r!;
@@ -227,7 +227,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
         const sweep=c.kind==='circle'||Math.abs(delta)>=turn-1e-6 ? turn : (delta+turn)%turn;
         const total=(circles.get(key)??0)+sweep;
         circles.set(key,total);
-        if(Math.abs(total-turn)<1e-5) rows.push({label:'Circle',x,y,diameter:2*radius});
+        if(Math.abs(total-turn)<1e-5) rows.push({x,y,diameter:2*radius});
       }
     }
     return rows;
@@ -256,7 +256,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
 
       {/* ==================== FLAT PATTERN VIEW (LEFT) ==================== */}
       <text x={flatZoneX} y={19} fontSize={3.6} fontWeight={700} fontFamily="sans-serif" fill="#0f172a">
-        FLAT PATTERN (SCALE {scaleInfo.label}) — K-FACTOR {kFactor}
+        FLAT PATTERN (SCALE {scaleInfo.label}){bends.length > 0 ? ` — K-FACTOR ${kFactor}` : ''}
       </text>
 
       <g transform={`translate(${flatX.toFixed(3)}, ${flatY.toFixed(3)}) scale(${scaleInfo.factor.toFixed(6)})`}>
@@ -542,17 +542,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
       </g>
 
       {/* ==================== BEND TABLE (MIDDLE RIGHT) ==================== */}
-      {features.length ? <g fontFamily="Arial, sans-serif" fill="#142b3c" fontSize={3}>
-        <text x={tblX} y={tblY-1.5} fontWeight="bold">FLAT COORDINATES · FROM LOWER LEFT (mm)</text>
-        <rect x={tblX} y={tblY} width={tblW} height={6} fill="#e2e8f0"/>
-        {['Feature','X','Y','Diameter'].map((v,i)=><text key={v} x={tblX+2+i*32} y={tblY+4.2}>{v}</text>)}
-        {features.slice(0,14).map((p,i)=><g key={i} transform={`translate(${tblX} ${tblY+6+i*6})`}>
-          <path d="M0 6H132" stroke="#b2beca" strokeWidth={0.18}/>
-          {[p.label,p.x.toFixed(2),p.y.toFixed(2),p.diameter?.toFixed(2)??'–'].map((v,j)=>
-            <text key={j} x={2+j*32} y={4.1}>{v}</text>)}
-        </g>)}
-        {features.length>14 && <text x={tblX} y={tblY+96}>Partial list. See DXF for full contour.</text>}
-      </g> : <g>
+      {bends.length > 0 && <g>
         <text x={tblX} y={tblY - 1.5} fontSize={3.2} fontWeight={700} fontFamily="sans-serif" fill="#0f172a">
           BEND TABLE ({bends.length} BENDS · {part.flangeCount} FLANGES)
         </text>
@@ -609,7 +599,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
       <g fontSize={2.6} fontFamily="sans-serif" fill="#334155">
         <text x={16} y={258} fontWeight={700} fill="#0f172a">NOTES:</text>
         <text x={16} y={262.5}>1. ALL DIMENSIONS IN MILLIMETERS. DEBURR ALL SHARP EDGES.</text>
-        <text x={16} y={266.8}>2. FLAT BLANK: {width.toFixed(1)} × {height.toFixed(1)} mm ({part.thickness.toFixed(2)} mm THICK, K={kFactor}).</text>
+        <text x={16} y={266.8}>2. FLAT BLANK: {width.toFixed(1)} × {height.toFixed(1)} mm ({part.thickness.toFixed(2)} mm THICK{bends.length > 0 ? `, K=${kFactor}` : ''}).</text>
         <text x={16} y={271.1}>{bends.length ? '3. GREEN DASHED = BEND UP (TOWARD VIEWER); BLUE DASHED = BEND DOWN.' : '3. SEE FLAT DXF FOR FULL CUT CONTOUR.'}</text>
         <text x={16} y={275.4}>4. ESTIMATED MASS: {weightKg.toFixed(2)} kg ({material} @ {densityKgPerM3} kg/m³).</text>
       </g>

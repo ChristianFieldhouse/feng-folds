@@ -18,6 +18,7 @@ it('renders imported parts with the FEng approval grid and both faces per part',
     },
   } as unknown as SheetMetalProject;
   const svg = renderToStaticMarkup(createElement(SheetMetalDrawingSVG, { project }));
+  expect(svg).not.toMatch(/FLAT COORDINATES|K-FACTOR|K=|BEND TABLE/);
   for (const label of ['Cut-Extrude7[1]', 'CK:', 'DJF', 'AP:', 'Area, both sides', '0.0480', 'PPC Ral 7016', 'EDGE VIEW', '6 mm']) {
     expect(svg).toContain(label);
   }
