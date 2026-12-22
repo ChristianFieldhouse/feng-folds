@@ -9,6 +9,7 @@ on:
 jobs:
   build_and_deploy:
     runs-on: ubuntu-latest
+    environment: fengfold_env
     steps:
       - uses: actions/checkout@v7
 
