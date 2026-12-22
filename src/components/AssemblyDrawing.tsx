@@ -233,7 +233,7 @@ export function AssemblyDrawing({
             See individual part drawings for materials and details. Dimensions show overall extents.
           </text>
           <text x={17} y={279}>
-            Area is the sum of individual part areas before assembly.
+            Area sums the parts before assembly, excluding box-section inner walls.
           </text>
         </g>
       ) : (
@@ -250,8 +250,9 @@ export function AssemblyDrawing({
             END ANGLES FROM SQUARE LEFT {info.cuts[0]} RIGHT {info.cuts[1]}
           </text>
           <text x={17} y={278} fontSize={3}>
-            Check end preparation and internal features against STEP. Area includes internal and cut
-            faces.
+            {info.profileAreaMm2 < list[0].part.surfaceAreaMm2
+              ? 'Area excludes box-section inner walls and includes cut ends.'
+              : 'Area includes all modelled faces. Check end preparation against STEP.'}
           </text>
         </g>
       )}
@@ -261,7 +262,7 @@ export function AssemblyDrawing({
         finish={project.finish}
         scale="NTS"
         surfaceAreaMm2={list.reduce(
-          (s, p) => s + (p.kind === 'Profile' ? p.part.surfaceAreaMm2 : 2 * p.part.flat.flatAreaMm2),
+          (s, p) => s + (p.kind === 'Profile' ? p.info.profileAreaMm2 : 2 * p.part.flat.flatAreaMm2),
           0,
         )}
         weightKg={list.reduce((s, p) => s + p.part.volumeMm3 * p.density * 1e-9, 0)}

@@ -20,17 +20,19 @@ const STANDARD_SCALES: Array<{ label: string; factor: number }> = [
   { label: '1:20', factor: 0.05 },
 ];
 
-export function resolveSheetMetalScale(width: number, height: number): { label: string; factor: number } {
+export function resolveSheetMetalScale(width: number, height: number, edgeThickness = 0): { label: string; factor: number } {
   // Available flat-pattern box on A3 sheet (leaving room for edge-to-bend & overall dims on all 4 sides)
   const availW = 200;
-  const availH = 172;
+  const availH = edgeThickness > 0 ? 180 : 172;
+  height += edgeThickness;
   for (const s of STANDARD_SCALES) {
     if (width * s.factor <= availW && height * s.factor <= availH) {
       return s;
     }
   }
   const fit = Math.min(availW / Math.max(width, 1), availH / Math.max(height, 1));
-  return { label: `1:${Math.ceil(1 / Math.max(fit, 0.01))}`, factor: fit };
+  const denominator = Math.ceil(1 / fit);
+  return { label: `1:${denominator}`, factor: 1 / denominator };
 }
 
 /**
@@ -147,7 +149,9 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
 }) => {
   const { part, material, densityKgPerM3, finish, kFactor, titleBlock } = project;
   const { width, height, cutCurves, bends } = part.flat;
-  const scaleInfo = resolveSheetMetalScale(width, height);
+  const edgeThickness = bends.length === 0 ? part.thickness : 0;
+  const scaleInfo = resolveSheetMetalScale(width, height, edgeThickness);
+  const edgeH = edgeThickness * scaleInfo.factor;
   const weightKg = (part.volumeMm3 * 1e-9) * densityKgPerM3;
 
   // Flat pattern placement (left zone: X 18..268, Y 22..242)
@@ -158,7 +162,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
   const drawW = width * scaleInfo.factor;
   const drawH = height * scaleInfo.factor;
   const flatX = flatZoneX + (flatZoneW - drawW) * 0.5;
-  const flatY = flatZoneY + (flatZoneH - drawH) * 0.5;
+  const flatY = flatZoneY + (flatZoneH - drawH - (edgeH > 0 ? 27 + edgeH : 0)) * 0.5;
 
   // Isometric view box (top right: X 274..406, Y 18..136)
   const isoX = 274;
@@ -225,7 +229,6 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
         circles.set(key,total);
         if(Math.abs(total-turn)<1e-5) rows.push({label:'Circle',x,y,diameter:2*radius});
       }
-      if(rows.length>14) break;
     }
     return rows;
   },[cutCurves,bends]);
@@ -339,6 +342,37 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
           >
             {width.toFixed(1)}
           </text>
+        </g>
+      )}
+
+      {/* Aligned edge projection. Outside arrows keep thin gauges legible. */}
+      {edgeH > 0 && drawW > 0 && (
+        <g transform={`translate(${flatX} ${flatY + drawH + 25})`} fontFamily="Arial, sans-serif">
+          <text y={-4} fontSize={2.8} fontWeight={700} fill="#334155">EDGE VIEW</text>
+          <rect width={drawW} height={edgeH} stroke="#0f172a" strokeWidth={0.32} fill="#f1f5f9" />
+          {features.filter(p => !p.diameter && p.x > 0.01 && p.x < width - 0.01).map((p,i) => {
+            // Looking from the lower edge, a nearer outline hides this corner.
+            const hidden = cutCurves.some(c => {
+              if (c.kind !== 'line' || Math.abs(c.x2! - c.x1!) < 1e-6) return false;
+              const t = (p.x - c.x1!) / (c.x2! - c.x1!);
+              return t >= 0 && t <= 1 && c.y1! + t * (c.y2! - c.y1!) < p.y - 0.001;
+            });
+            const x = p.x * scaleInfo.factor;
+            return <line key={i} x1={x} x2={x} y1={0} y2={edgeH} stroke="#334155"
+              strokeWidth={0.2} strokeDasharray={hidden ? '1 0.55' : undefined} />;
+          })}
+          {features.filter(p => p.diameter).flatMap((p, i) =>
+            [-1, 1].map(side => {
+              const x = (p.x + side * p.diameter! / 2) * scaleInfo.factor;
+              return <line key={i + ':' + side} x1={x} x2={x} y1={0} y2={edgeH}
+                stroke="#475569" strokeWidth={0.18} strokeDasharray="1 0.55" />;
+            })
+          )}
+          <g transform={`translate(${drawW} 0)`} fill="#1e293b">
+            <path d={`M1 0H11 M1 ${edgeH}H11 M8 -5V${edgeH+5}`} stroke="#1e293b" strokeWidth={0.22} fill="none" />
+            <path d={`M8 0l-0.65 -2.5h1.3Z M8 ${edgeH}l-0.65 2.5h1.3Z`} />
+            <text x={10} y={-1.4} fontSize={3.2} fontWeight={700}>{Number(edgeThickness.toFixed(3))} mm</text>
+          </g>
         </g>
       )}
 

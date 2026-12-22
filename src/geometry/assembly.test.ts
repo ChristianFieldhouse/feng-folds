@@ -43,3 +43,35 @@ it('distinguishes plain plates and bars and respects explicit names', () => {
 it('assigns distinct marks for each occurrence', () => {
   expect([0, 1, 99].map(mark)).toEqual(['P01', 'P02', 'P100']);
 });
+
+it('subtracts the four bore walls but keeps both cut ends on a 100 × 100 × 5 box', () => {
+  const p = member('SHS100x100x5', 100);
+  const mesh = p.mesh;
+  mesh.edgePositions = [0, 0, 0, 1000, 0, 0, 0, 0, 0, 0, 100, 0];
+  mesh.positions = [];
+  mesh.indices = [];
+  mesh.faceIds = [];
+  mesh.planarNormals = [];
+  mesh.surfaceFaces = [];
+  for (const axis of [1, 2]) {
+    for (const [offset, sign] of [
+      [0, -1],
+      [5, 1],
+      [95, -1],
+      [100, 1],
+    ]) {
+      const normal: [number, number, number] = [0, 0, 0];
+      normal[axis] = sign;
+      const centre: [number, number, number] = [500, 50, 50];
+      centre[axis] = offset;
+      const i = mesh.positions.length / 3;
+      mesh.positions.push(0, centre[1], centre[2], 1000, centre[1], centre[2], ...centre);
+      mesh.indices.push(i, i + 1, i + 2);
+      mesh.faceIds.push(mesh.planarNormals.length);
+      mesh.planarNormals.push(normal);
+      mesh.surfaceFaces.push({ centre, area: offset === 5 || offset === 95 ? 90000 : 100000 });
+    }
+  }
+  p.surfaceAreaMm2 = 760000 + 2 * 1900;
+  expect(analyseMember(p).profileAreaMm2).toBe(403800);
+});

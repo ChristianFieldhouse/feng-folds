@@ -612,6 +612,12 @@ function unfoldSingleSolid(
 
   // Extract 3D mesh before cleanup
   const mesh = extractMeshFromSolid(oc, solid, faces, edges);
+  mesh.surfaceFaces = faces.map(f => ({
+    area: f.area,
+    centre: [f.centroid.x, f.centroid.y, f.centroid.z],
+    concaveAxis: f.radialSign === -1 && f.axisDir
+      ? [f.axisDir.x, f.axisDir.y, f.axisDir.z] : undefined,
+  }));
   mesh.planarNormals = faces.map(f => f.type === 'plane' && f.normal
     ? [f.normal.x, f.normal.y, f.normal.z] : null);
 

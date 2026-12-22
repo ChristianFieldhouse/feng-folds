@@ -82,6 +82,31 @@ export function analyseMember(part: SheetMetalPart) {
     walls.length === 4 && Math.max(...walls) - Math.min(...walls) < 0.03
       ? walls.reduce((a, b) => a + b) / 4
       : undefined;
+  // Exclude the bore of rectangular hollow sections, including its corner radii.
+  // Use the CAD surfaces directly, so tessellation at mitres cannot change the area.
+  let insideMm2 = 0;
+  if (wall && part.mesh.surfaceFaces) {
+    const centre = y
+      .clone()
+      .multiplyScalar((width.lo + width.hi) / 2)
+      .addScaledVector(z, (height.lo + height.hi) / 2);
+    part.mesh.surfaceFaces.forEach(({ area, centre: point, concaveAxis }, id) => {
+      const radial = new Vector3(...point).sub(centre);
+      if (
+        Math.abs(radial.dot(y)) > width.span / 2 - wall + 0.03 ||
+        Math.abs(radial.dot(z)) > height.span / 2 - wall + 0.03
+      )
+        return;
+      const normal = part.mesh.planarNormals?.[id];
+      if (normal) {
+        const n = new Vector3(...normal);
+        if (Math.abs(n.dot(x)) < 1e-5 && n.dot(radial) < 0) insideMm2 += area;
+      } else if (concaveAxis && Math.abs(new Vector3(...concaveAxis).dot(x)) > 0.999999) {
+        insideMm2 += area;
+      }
+    });
+  }
+  const profileAreaMm2 = part.surfaceAreaMm2 - insideMm2;
   const closed = wall !== undefined || (skins.every((s) => s.size >= 4) && part.bendCount >= 3);
   const bulky = Math.min(size[1], size[2]) > 0.28 * Math.max(size[1], size[2]);
   const profile =
@@ -92,7 +117,15 @@ export function analyseMember(part: SheetMetalPart) {
     const angles = [...new Set([...end.values()].map((a) => a.toFixed(1)))];
     return angles.length === 1 ? angles[0] + '°' : 'Check end';
   });
-  return { axes, size, cuts, kind, wall, reason: stock || sheet ? 'STEP name' : 'Geometry estimate' };
+  return {
+    axes,
+    size,
+    cuts,
+    kind,
+    wall,
+    profileAreaMm2,
+    reason: stock || sheet ? 'STEP name' : 'Geometry estimate',
+  };
 }
 
 export interface Item {

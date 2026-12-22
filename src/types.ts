@@ -247,6 +247,11 @@ export interface SheetMetalFlatPattern {
 }
 
 export interface SheetMetalMesh {
+  surfaceFaces?: Array<{
+    area: number;
+    centre: [number, number, number];
+    concaveAxis?: [number, number, number];
+  }>;
   planarNormals?: Array<[number, number, number] | null>;
   positions: number[];     // flat [x,y,z, ...]
   normals: number[];       // flat [nx,ny,nz, ...]

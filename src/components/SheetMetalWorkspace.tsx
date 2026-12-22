@@ -267,7 +267,7 @@ export const SheetMetalWorkspace: React.FC<SheetMetalWorkspaceProps> = ({
   }
 
   const { part } = project;
-  const scaleInfo = resolveSheetMetalScale(part.flat.width, part.flat.height);
+  const scaleInfo = resolveSheetMetalScale(part.flat.width, part.flat.height, part.flat.bends.length ? 0 : part.thickness);
   const weightKg = part.volumeMm3 * 1e-9 * project.densityKgPerM3;
 
   return (
