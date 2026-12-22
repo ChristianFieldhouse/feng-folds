@@ -3,7 +3,7 @@ import { SheetMetalProject } from '../types';
 import { flatCurveToSvgPath } from './SheetMetalFlat2D';
 import { SHEET_H, SHEET_W } from './DrawingSheetSVG';
 import { computeBendEdgeDimensions } from '../geometry/bendDimensions';
-import fengLogoUrl from '../assets/feng-logo-000.png';
+import { DrawingBorder, DrawingTitleBlock } from './DrawingTemplate';
 
 interface SheetMetalDrawingSVGProps {
   project: SheetMetalProject;
@@ -225,9 +225,7 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
       {/* Sheet background */}
       <rect x={0} y={0} width={SHEET_W} height={SHEET_H} fill="#ffffff" />
 
-      {/* Outer & inner technical drawing border */}
-      <rect x={8} y={8} width={SHEET_W - 16} height={SHEET_H - 16} fill="none" stroke="#0f172a" strokeWidth={0.7} />
-      <rect x={12} y={12} width={SHEET_W - 24} height={SHEET_H - 24} fill="none" stroke="#0f172a" strokeWidth={0.35} />
+      <DrawingBorder />
 
       {/* ==================== FLAT PATTERN VIEW (LEFT) ==================== */}
       <text x={flatZoneX} y={19} fontSize={3.6} fontWeight={700} fontFamily="sans-serif" fill="#0f172a">
@@ -548,70 +546,14 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
         <text x={16} y={275.4}>4. ESTIMATED MASS: {weightKg.toFixed(2)} kg ({material} @ {densityKgPerM3} kg/m³).</text>
       </g>
 
-      {/* ==================== TITLE BLOCK (BOTTOM RIGHT) ==================== */}
-      <g transform="translate(238, 245)">
-        <rect x={0} y={0} width={170} height={40} fill="#ffffff" stroke="#0f172a" strokeWidth={0.5} />
-        {/* Logo + Company */}
-        <rect x={0} y={0} width={44} height={22} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <image href={fengLogoUrl} x={4} y={4} width={36} height={14} preserveAspectRatio="xMidYMid meet" />
-        {/* Title */}
-        <rect x={44} y={0} width={126} height={13} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={47} y={3.8} fontSize={2.0} fontFamily="sans-serif" fill="#64748b">TITLE</text>
-        <text x={47} y={10.2} fontSize={4.2} fontWeight={700} fontFamily="sans-serif" fill="#0f172a">
-          {titleBlock.title.slice(0, 34)}
-        </text>
-        {/* Material / Finish */}
-        <rect x={44} y={13} width={66} height={9} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={46} y={16} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">MATERIAL</text>
-        <text x={46} y={20.5} fontSize={2.7} fontWeight={600} fontFamily="sans-serif" fill="#0f172a">
-          {material} ({part.thickness}mm)
-        </text>
-        <rect x={110} y={13} width={60} height={9} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={112} y={16} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">FINISH</text>
-        <text x={112} y={20.5} fontSize={2.7} fontWeight={600} fontFamily="sans-serif" fill="#0f172a">
-          {finish}
-        </text>
-
-        {/* Bottom row cells */}
-        <rect x={0} y={22} width={44} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={2.5} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">DRAWN / DATE</text>
-        <text x={2.5} y={30.2} fontSize={2.6} fontFamily="monospace" fill="#0f172a">
-          {titleBlock.drawnBy} · {titleBlock.date}
-        </text>
-        <text x={2.5} y={35.5} fontSize={2.2} fontFamily="sans-serif" fill="#475569">
-          MASS: {weightKg.toFixed(2)} kg
-        </text>
-
-        <rect x={44} y={22} width={50} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={46} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">DRAWING NO.</text>
-        <text x={46} y={33.5} fontSize={3.6} fontWeight={700} fontFamily="monospace" fill="#0f172a">
-          {(titleBlock.dwgNo || part.dwgNo).slice(0, 16)}
-        </text>
-
-        <rect x={94} y={22} width={16} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={96} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">QTY</text>
-        <text x={102} y={33.8} textAnchor="middle" fontSize={4.0} fontWeight={700} fontFamily="monospace" fill="#0f172a">
-          {Math.max(1, Math.floor(titleBlock.qty ?? 1))}
-        </text>
-
-        <rect x={110} y={22} width={22} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={112} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">SCALE</text>
-        <text x={112} y={33.5} fontSize={3.5} fontWeight={700} fontFamily="monospace" fill="#0f172a">
-          {scaleInfo.label}
-        </text>
-
-        <rect x={132} y={22} width={18} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={134} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">REV</text>
-        <text x={134} y={33.5} fontSize={3.5} fontWeight={700} fontFamily="monospace" fill="#0f172a">
-          {titleBlock.rev}
-        </text>
-
-        <rect x={150} y={22} width={20} height={18} fill="none" stroke="#0f172a" strokeWidth={0.3} />
-        <text x={152} y={25.2} fontSize={1.9} fontFamily="sans-serif" fill="#64748b">SHEET</text>
-        <text x={152} y={33.5} fontSize={3.2} fontWeight={700} fontFamily="monospace" fill="#0f172a">
-          A3 1/1
-        </text>
-      </g>
+      <DrawingTitleBlock
+        titleBlock={{ ...titleBlock, dwgNo: titleBlock.dwgNo || part.dwgNo }}
+        material={material}
+        finish={finish}
+        flatAreaMm2={part.flat.flatAreaMm2}
+        weightKg={weightKg}
+        scale={scaleInfo.label}
+      />
     </svg>
   );
 };
