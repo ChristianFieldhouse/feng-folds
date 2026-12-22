@@ -13,10 +13,11 @@ type ViewProps = {
   box: [number, number, number, number];
   label: string;
   iso?: boolean;
+  wall?: number;
   page?: number;
 };
 
-function View({ items, axes, box, label, iso, page }: ViewProps) {
+function View({ items, axes, box, label, iso, page, wall }: ViewProps) {
   const [left, top, w, h] = box;
   const [u, v] = axes;
   const depth = new Vector3().crossVectors(u, v);
@@ -112,6 +113,14 @@ function View({ items, axes, box, label, iso, page }: ViewProps) {
           <text transform={`translate(${X(r) + 11} ${top + h / 2}) rotate(-90)`}>{mm(b - t)}</text>
         </g>
       )}
+      {wall !== undefined && wall > 0 && (
+        <g transform={`translate(${X((l+r)/2)} ${Y(t)})`} aria-label="Wall thickness">
+          {/* Outside arrows touch the two skins midway along the straight top wall. */}
+          <line x1={0} x2={0} y1={-6} y2={wall * scale + 7} stroke="#192e40" strokeWidth={0.24} />
+          <path d={`M0 0l-0.75 -2.8h1.5Z M0 ${wall * scale}l-0.75 2.8h1.5Z`} />
+          <text x={1.8} y={-2.1} fontSize={3.5} fontWeight={700}>{mm(wall)} mm</text>
+        </g>
+      )}
       {[false, true].map((right) => {
         const side = labels.filter((m) => X(m.x) > left + w / 2 === right).sort((a, b) => a.y - b.y);
         return side.map((m, j) => {
@@ -188,6 +197,7 @@ export function AssemblyDrawing({
         axes={[z, y]}
         box={ga ? [207, 164, 103, 78] : [271, 24, 134, 103]}
         label={ga ? 'SIDE · ZY' : 'END VIEW'}
+        wall={ga ? undefined : info.wall}
       />
       <View
         items={list}
