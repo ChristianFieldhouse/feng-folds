@@ -1671,6 +1671,17 @@ export const DrawingSheetSVG: React.FC<DrawingSheetSVGProps> = ({
         })}
       </g>
 
+      {/* Net developed area of one blank, independent of drawing scale and order quantity. */}
+      <g transform={`translate(${tbX + 85} ${tbY - 6})`} fontFamily="Arial, Helvetica, sans-serif"
+         fontSize={3.2} textAnchor="middle" fill="#111111">
+        <rect width={60} height={6} fill="#fff" stroke="#111111" strokeWidth={0.35} />
+        <line x1={38} y1={0} x2={38} y2={6} stroke="#111111" strokeWidth={0.35} />
+        <text x={19} y={4.15}>Surface Area (m²)</text>
+        <text x={49} y={4.15} fontWeight={700}>
+          {(pressing.flatAreaMm2 / 1_000_000).toFixed(4)}
+        </text>
+      </g>
+
       {/* ==================== FENG LTD TITLE BLOCK (Bottom-Right) ==================== */}
       <g>
         <rect x={tbX} y={tbY} width={tbW} height={tbH} fill="#ffffff" stroke="#888888" strokeWidth={0.32} />
