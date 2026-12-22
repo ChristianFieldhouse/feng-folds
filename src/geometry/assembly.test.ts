@@ -1,7 +1,19 @@
 import { expect, it } from 'vitest';
 import { Vector3 } from 'three';
-import { analyseMember, mark } from './assembly';
+import { analyseMember, assemblyMarks, mark } from './assembly';
 import type { SheetMetalPart } from '../types';
+import { parseSolidMetaFromStep } from './sheetMetalUnfolder';
+
+it('matches equal-face-count bodies in representation order, not STEP entity order', () => {
+  const solids = parseSolidMetaFromStep(`DATA;
+    #1=MANIFOLD_SOLID_BREP('Tube',#3);
+    #2=MANIFOLD_SOLID_BREP('Plate',#4);
+    #3=CLOSED_SHELL('',(#11,#12));
+    #4=CLOSED_SHELL('',(#13,#14));
+    #5=ADVANCED_BREP_SHAPE_REPRESENTATION('',(#2,#1,#7),#8);
+    ENDSEC;`);
+  expect(solids.map((s) => s.name)).toEqual(['Plate', 'Tube']);
+});
 
 function member(rawName: string, height: number) {
   const point = (x: number, y: number, z: number) =>
@@ -42,6 +54,20 @@ it('distinguishes plain plates and bars and respects explicit names', () => {
 });
 it('assigns distinct marks for each occurrence', () => {
   expect([0, 1, 99].map(mark)).toEqual(['P01', 'P02', 'P100']);
+});
+it('counts translated repeats but separates changed material and hole locations', () => {
+  function item(offset: number, hole: number, material: string) {
+    const part = member('SHS', 60);
+    part.mesh.surfaceFaces = [
+      { area: 55, centre: [offset, 0, 0] },
+      { area: 55, centre: [offset+900, 0, 0] },
+      { area: 10, centre: [offset+hole, 30, 0] },
+    ];
+    const info = analyseMember(part);
+    return { part, info, kind: info.kind, name: part.rawName, material, density: 1 };
+  }
+  const groups = assemblyMarks([item(0,50,'A'),item(25,50,'A'),item(0,70,'A'),item(0,50,'B')]);
+  expect(groups).toEqual([['P01','P02'],['P01','P02'],['P03'],['P04']]);
 });
 it('keeps solid stock with no opposing sheet faces out of flat-pattern validation', () => {
   const bar = member('Base-Flange42', 45);

@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { analyseMember, Item, Kind, mark, mm } from '../geometry/assembly';
+import { analyseMember, assemblyMarks, Item, Kind, mark, mm } from '../geometry/assembly';
 import { MATERIAL_PRESETS } from '../presets';
 import type { SheetMetalProject } from '../types';
 import { exportAssemblyPDF, exportDrawingToPDF, exportSheetMetalFlatToDXF } from '../utils/exportUtils';
@@ -34,6 +34,7 @@ export function AssemblyWorkspace({
   const [error, setError] = useState('');
   const svg = useRef<SVGSVGElement>(null);
   const pages = gaPages(items.length);
+  const marks = useMemo(()=>assemblyMarks(items),[items]);
   const index = sheet - pages;
   const ga = index < 0;
   const group = ga ? sheet : Math.floor(index / rowsPerPage);
@@ -49,7 +50,8 @@ export function AssemblyWorkspace({
       ...source.titleBlock,
       title: (ga ? title : item.name).slice(0, 36),
       dwgNo: number,
-      qty: 1,
+      qty: ga ? 1 : marks[index].length,
+      assemblyMarks: ga ? undefined : marks[index],
     },
   };
   const profileCount = items.filter((p) => p.kind === 'Profile').length;
@@ -178,7 +180,8 @@ export function AssemblyWorkspace({
                       onClick={() => setSheet(pages + i)}
                     >
                       <span className="text-emerald-300">{mark(i)}</span>
-                      <span className="truncate">{p.name}</span>
+                  <span className="truncate">{p.name}</span>
+                  <span className="ml-auto shrink-0 text-xs">Qty {marks[i].length}</span>
                     </button>
                     <div className="my-1.5 flex items-center justify-between text-xs text-slate-400">
                       <select

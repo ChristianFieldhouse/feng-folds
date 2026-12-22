@@ -107,10 +107,22 @@ export function analyseMember(part: SheetMetalPart) {
     });
   }
   const profileAreaMm2 = part.surfaceAreaMm2 - insideMm2;
-  const closed = wall !== undefined || (skins.every((s) => s.size >= 4) && part.bendCount >= 3);
+  // Multiple parallel planes also occur on open folded sheets. Opposing
+  // wall pairs or a consistent wrap are needed to infer a hollow section.
+  const wraps =
+    part.flat?.bends.length >= 3 &&
+    part.flat.bends.every((b) => b.direction === part.flat.bends[0].direction);
+  const closed =
+    wall !== undefined ||
+    (skins.every((s) => s.size >= 4) && wraps && part.verification.status !== 'pass');
   const bulky = Math.min(size[1], size[2]) > 0.28 * Math.max(size[1], size[2]);
+  const flatPlate =
+    part.verification.status === 'pass' &&
+    part.bendCount === 0 &&
+    Math.min(...size) <= part.thickness + 0.05 &&
+    !wall;
   const profile =
-    stock ||
+    (stock && !(flatPlate && /rhs|shs|tube|box section|hollow section/i.test(name))) ||
     (long && bulky && part.faceCount === 6 && !part.flangeCount) ||
     (!sheet && long && (closed || (bulky && !part.bendCount) || part.verification.status === 'fail'));
   const kind: Kind = profile ? 'Profile' : 'Sheet metal';
@@ -118,10 +130,18 @@ export function analyseMember(part: SheetMetalPart) {
     const angles = [...new Set([...end.values()].map((a) => a.toFixed(1)))];
     return angles.length === 1 ? angles[0] + '°' : 'Check end';
   });
+  const cutNormals = ends.map((end) => {
+    const normals = [...end.keys()].map((id) => part.mesh.planarNormals?.[id]);
+    const first = normals[0];
+    if (!first) return null;
+    const n = new Vector3(...first);
+    return normals.every((v) => v && Math.abs(n.dot(new Vector3(...v))) > 0.999999) ? n : null;
+  });
   return {
     axes,
     size,
     cuts,
+    cutNormals,
     kind,
     wall,
     profileAreaMm2,
@@ -136,4 +156,49 @@ export interface Item {
   name: string;
   material: string;
   density: number;
+}
+
+// Compare face centres in a local right-handed frame. Only rigid rotations
+// are allowed so opposite-handed cuts are not merged just because mass matches.
+const shapeKeys = new WeakMap<SheetMetalPart, string>();
+function shapeKey({ part, info }: Item): string {
+  const cached = shapeKeys.get(part);
+  if (cached) return cached;
+  const faces = part.mesh.surfaceFaces;
+  if (!faces?.length) return part.id;
+  const centre = faces
+    .reduce((s, f) => s.add(new Vector3(...f.centre)), new Vector3())
+    .divideScalar(faces.length);
+  const points = faces.map((f) => {
+    const p = new Vector3(...f.centre).sub(centre);
+    return { area: Math.round(f.area * 100), xyz: info.axes.map((a) => Math.round(p.dot(a) * 100)) };
+  });
+  let best: string | undefined;
+  for (let i = 0; i < 3; i++)
+    for (const order of [1, -1]) {
+      const j = (i + order + 3) % 3,
+        k = 3 - i - j;
+      for (const a of [1, -1])
+        for (const b of [1, -1]) {
+          const key = points
+            .map(({ area, xyz }) => [area, xyz[i] * a, xyz[j] * b, xyz[k] * a * b * order].join(','))
+            .sort()
+            .join(';');
+          if (best === undefined || key < best) best = key;
+        }
+    }
+  const key = [part.volumeMm3, part.surfaceAreaMm2, best].join('/');
+  shapeKeys.set(part, key);
+  return key;
+}
+
+export function assemblyMarks(items: Item[]): string[][] {
+  const groups = new Map<string, string[]>();
+  return items.map((item, i) => {
+    const key = [item.kind, item.material, shapeKey(item)].join('|');
+    const marks = groups.get(key) ?? [];
+    marks.push(mark(i));
+    groups.set(key, marks);
+    return marks;
+  });
 }

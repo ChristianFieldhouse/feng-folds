@@ -52,6 +52,7 @@ export interface RevisionRow {
 }
 
 export interface TitleBlockInfo {
+  assemblyMarks?: string[];
   title: string;
   dwgNo: string;
   rev: string;
@@ -238,7 +239,18 @@ export interface SheetMetalBend {
   callout: string;        // e.g. "UP 90° R6"
 }
 
+export interface Countersink {
+  flange: number;
+  x: number;
+  y: number;
+  bore: number;
+  mouth: number;
+  angle: number;
+  farSide: boolean;
+}
+
 export interface SheetMetalFlatPattern {
+  countersinks?: Countersink[];
   cutCurves: FlatCurve2D[];
   bends: SheetMetalBend[];
   width: number;          // overall X blank size (mm)

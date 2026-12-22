@@ -215,7 +215,7 @@ export const StepImporterPage: React.FC<StepImporterPageProps> = ({
           files.length > 1 ? `${file.name} (${fIdx + 1}/${files.length})` : file.name
         );
         const text = await file.text();
-        const large = file.size >= 4_000_000 || (text.match(/MANIFOLD_SOLID_BREP\s*\(/gi)?.length ?? 0) > 50;
+        const large = file.size >= 4_000_000 || (text.match(/MANIFOLD_SOLID_BREP\s*\(/gi)?.length ?? 0) > 12;
         const unfolded = large ? await readLargeAssembly(text, file.name, defaults.kFactor, setLoadingLabel)
           : await unfoldStepSheetMetal(text, {
           fileName: file.name,

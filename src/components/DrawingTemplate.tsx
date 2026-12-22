@@ -107,6 +107,13 @@ export function DrawingTitleBlock({ titleBlock, material, finish, flatAreaMm2 = 
   const tbH = 36;
   return (
     <>
+      {titleBlock.assemblyMarks && (
+        <text x={16} y={284} fontFamily="Arial, Helvetica, sans-serif" fontWeight={700} fontSize={3.1} fill="#142b3c">
+          ASSEMBLY QTY {titleBlock.assemblyMarks.length} · {titleBlock.assemblyMarks.slice(0,12).join(', ')}
+          {titleBlock.assemblyMarks.length>12 ? ` + ${titleBlock.assemblyMarks.length-12} more` : ''}
+          {titleBlock.assemblyMarks.length>1 ? ' · TOTAL ACROSS ALL MATCHING MARKS' : ''}
+        </text>
+      )}
       {/* Both faces of one developed blank, excluding cut edges. */}
       <g transform={`translate(${tbX + 85} ${tbY - 6})`} fontFamily="Arial, Helvetica, sans-serif"
          fontSize={3.2} textAnchor="middle" fill="#111111">

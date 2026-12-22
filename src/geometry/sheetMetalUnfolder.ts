@@ -1,5 +1,6 @@
 import type { OpenCascadeInstance, TopoDS_Edge, TopoDS_Face, TopoDS_Shape } from 'replicad-opencascadejs';
 import {
+  Countersink,
   FlatCurve2D,
   Point2D,
   SheetMetalBend,
@@ -112,7 +113,7 @@ interface StepSolidMeta {
  * so OCCT solids (which TopExp_Explorer may traverse in a different order than entity IDs)
  * are always matched to their true STEP solid name.
  */
-function parseSolidMetaFromStep(stepText: string): StepSolidMeta[] {
+export function parseSolidMetaFromStep(stepText: string): StepSolidMeta[] {
   const dataIdx = stepText.indexOf('DATA;');
   if (dataIdx < 0) return [];
   const dataBody = stepText.slice(dataIdx + 5).split('ENDSEC;')[0] ?? '';
@@ -130,20 +131,34 @@ function parseSolidMetaFromStep(stepText: string): StepSolidMeta[] {
     return out;
   };
 
-  const metas: StepSolidMeta[] = [];
-  for (const body of entities.values()) {
+  const metas = new Map<number, StepSolidMeta>();
+  const representationOrder: number[] = [];
+  for (const [id, body] of entities) {
+    if (/^ADVANCED_BREP_SHAPE_REPRESENTATION\s*\(/.test(body)) {
+      representationOrder.push(...getRefs(body));
+    }
     if (/^MANIFOLD_SOLID_BREP\s*\(/.test(body)) {
       const nm = body.match(/'([^']*)'/);
       const refs = getRefs(body);
       const shellBody = refs.length > 0 ? (entities.get(refs[0]) ?? '') : '';
       const faceCount = getRefs(shellBody).length;
-      metas.push({
-        name: nm ? nm[1] : `Solid_${metas.length + 1}`,
+      metas.set(id, {
+        name: nm ? nm[1] : `Solid_${metas.size + 1}`,
         faceCount,
       });
     }
   }
-  return metas;
+  // OCCT traverses representation items in reference order. Entity numbers
+  // can be shuffled, and different parts often have identical face counts.
+  const ordered: StepSolidMeta[] = [];
+  for (const id of representationOrder) {
+    const meta = metas.get(id);
+    if (meta) {
+      ordered.push(meta);
+      metas.delete(id);
+    }
+  }
+  return ordered.concat([...metas.values()]);
 }
 
 function cleanTitle(rawName: string, fallback: string): { title: string; dwgNo: string } {
@@ -867,6 +882,40 @@ function unfoldSingleSolid(
   const flangeFrames = new Map<number, Frame2D>();
   const computedBends: SheetMetalBend[] = [];
   const rawCutCurves: FlatCurve2D[] = [];
+  const countersinks: Countersink[] = [];
+  // Follow a hole from either flange face through its cylindrical bore to
+  // its conical seat. A normal clearance hole has no adjacent cone.
+  const findSeat = (flange: number, eid: number, centre: Vec3, radius: number, normal: Vec3, flat: Point2D) => {
+    const adjacent = edges[eid].faceIds.map(id => faces[id]);
+    const bore = adjacent.find(f => f.type === 'cylinder' && f.radialSign === -1);
+    const cone = adjacent.find(f => f.type === 'cone') ??
+      (bore && faceAdj.get(bore.id)?.map(a => faces[a.neighborId]).find(f => f.type === 'cone'));
+    if (!cone) return;
+    const rims: { radius: number; depth: number }[] = [];
+    for (const id of cone.edgeIds) {
+      const curve = new oc.BRepAdaptor_Curve(edges[id].edge);
+      if (curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) {
+        const circle = curve.Circle();
+        const p = circle.Location();
+        const delta = sub3({x:p.X(), y:p.Y(), z:p.Z()}, centre);
+        if (len3(cross3(delta, normal)) < 0.01) {
+          rims.push({ radius: circle.Radius(), depth: dot3(delta, normal) });
+        }
+        p.delete();
+        circle.delete();
+      }
+      curve.delete();
+    }
+    if (rims.length < 2) return;
+    rims.sort((a,b) => a.radius-b.radius);
+    const small = rims[0], large = rims[rims.length-1];
+    const depth = Math.abs(large.depth-small.depth);
+    if (depth < 0.01 || large.radius-small.radius < 0.01 ||
+        Math.abs(radius - (bore ? small.radius : large.radius)) > 0.01) return;
+    if (countersinks.some(c => Math.hypot(c.x-flat.x,c.y-flat.y) < 0.01)) return;
+    countersinks.push({ ...flat, flange, bore: round2(2*small.radius), mouth: round2(2*large.radius),
+      angle: round1(360/Math.PI * Math.atan2(large.radius-small.radius,depth)), farSide: !!bore });
+  };
   let totalNeutralBendArea = 0;
 
   if (rootFlangeId >= 0) {
@@ -1121,6 +1170,7 @@ function unfoldSingleSolid(
           const cLoc = circ.Location();
           const cCenter = mapPoint3DTo2D(frame, { x: cLoc.X(), y: cLoc.Y(), z: cLoc.Z() });
           const r = circ.Radius();
+          if (f.normal) findSeat(fid, eid, {x:cLoc.X(),y:cLoc.Y(),z:cLoc.Z()}, r, f.normal, cCenter);
           cLoc.delete();
           circ.delete();
 
@@ -1293,6 +1343,7 @@ function unfoldSingleSolid(
     rootFlangeId,
     flanges: flangeInfos,
     flat: {
+      countersinks: countersinks.map(c => ({ ...c, x:c.x+shiftX, y:c.y+shiftY })),
       cutCurves,
       bends,
       width: round2(maxX - minX),

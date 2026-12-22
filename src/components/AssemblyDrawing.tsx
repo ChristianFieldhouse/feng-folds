@@ -251,6 +251,47 @@ function View({ items, axes, box, label, iso, page, wall }: ViewProps) {
           <text transform={`translate(${X(r) + 11} ${top + h / 2}) rotate(-90)`}>{mm(b - t)}</text>
         </g>
       )}
+      {!iso &&
+        items.length === 1 &&
+        u === items[0].info.axes[0] &&
+        items[0].info.cutNormals.map((normal, end) => {
+          // A plane only shows its true angle in a view looking along the face.
+          if (!normal || Math.abs(normal.dot(depth)) > 1e-5) return null;
+          const slope = normal.dot(v) / normal.dot(u);
+          if (!Number.isFinite(slope) || Math.abs(slope) < 0.001) return null;
+          const theta = Math.atan(Math.abs(slope));
+          const sx = end ? -1 : 1;
+          const sy = Math.sign(slope) * sx;
+          const x = X(end ? r : l);
+          const y = Y(sy > 0 ? t : b);
+          const radius = Math.min(17, (Y(b) - Y(t)) * 0.56, (X(r) - X(l)) * 0.32);
+          const dx = Math.sin(theta),
+            dy = Math.cos(theta);
+          const outside = (radius + 5) * Math.sin(theta / 2) < 5;
+          const tx = outside ? -6 : (radius + 5) * Math.sin(theta / 2);
+          const ty = outside ? radius * 0.8 : (radius + 5) * Math.cos(theta / 2);
+          const angle = Number(((theta * 180) / Math.PI).toFixed(1));
+          return (
+            <g key={end} transform={`translate(${x} ${y})`} aria-label="Mitre angle">
+              <g transform={`scale(${sx} ${sy})`}>
+                <path
+                  stroke="#192e40"
+                  strokeWidth={0.23}
+                  fill="none"
+                  d={`M0 0V${radius + 3} M0 ${radius}A${radius} ${radius} 0 0 0 ${radius * dx} ${radius * dy}`}
+                />
+                <path d={`M0 ${radius}l2 -0.55v0.9Z`} />
+                <path
+                  transform={`translate(${radius * dx} ${radius * dy}) rotate(${-angle})`}
+                  d="M0 0l-2 -0.55v0.9Z"
+                />
+              </g>
+              <text x={sx * tx} y={sy * ty + 1.1} fontWeight={700} fontSize={3.6} textAnchor="middle">
+                {angle}°
+              </text>
+            </g>
+          );
+        })}
       {wall !== undefined && wall > 0 && (
         <g transform={`translate(${X((l + r) / 2)} ${Y(t)})`} aria-label="Wall thickness">
           {/* Outside arrows touch the two skins midway along the straight top wall. */}

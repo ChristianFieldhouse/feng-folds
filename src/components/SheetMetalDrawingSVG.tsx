@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { SheetMetalProject } from '../types';
+import { Countersink, SheetMetalProject } from '../types';
 import { flatCurveToSvgPath } from './SheetMetalFlat2D';
 import { SHEET_H, SHEET_W } from './DrawingSheetSVG';
 import { computeBendEdgeDimensions } from '../geometry/bendDimensions';
@@ -204,6 +204,18 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
   // Helper to convert flat Y-up mm coords to A3 sheet mm coords
   const flatToSheetX = (x: number) => flatX + x * scaleInfo.factor;
   const flatToSheetY = (yUp: number) => flatY + (height - yUp) * scaleInfo.factor;
+  const seats = part.flat.countersinks ?? [];
+  const groups = new Map<string, Countersink[]>();
+  for (const seat of seats) {
+    const key = [seat.flange, seat.bore, seat.mouth, seat.angle, seat.farSide].join('/');
+    const group = groups.get(key) ?? [];
+    group.push(seat);
+    groups.set(key, group);
+  }
+  const callouts = [...groups.values()].map(group => ({
+    count: group.length,
+    seat: group.reduce((a,b) => a.y > b.y ? a : b),
+  })).sort((a,b) => a.seat.x - b.seat.x);
 
   // Bend table box (middle right: X 274..406, Y 140..238)
   const tblX = 274;
@@ -317,6 +329,28 @@ export const SheetMetalDrawingSVG: React.FC<SheetMetalDrawingSVGProps> = ({
           );
         })}
       </g>
+
+      {/* Countersinks are drawing annotations, kept separate from cutting contours. */}
+      {seats.map((seat,i) => (
+        <circle key={i} cx={flatToSheetX(seat.x)} cy={flatToSheetY(seat.y)}
+          r={(seat.farSide ? seat.mouth : seat.bore) * scaleInfo.factor / 2}
+          fill="none" stroke="#0f172a" strokeWidth={0.36} />
+      ))}
+      {callouts.map(({seat,count},i) => {
+        const x = flatToSheetX(seat.x);
+        const top = flatToSheetY(seat.y) - seat.mouth * scaleInfo.factor / 2;
+        const labelX = Math.max(46, Math.min(235, x));
+        const y = Math.max(31, flatY - 12 - 7 * vertDims.length - 10 * (i % 2));
+        const fastener = seat.bore === 17 && seat.mouth === 25 && seat.angle === 90 ? ' M16' : '';
+        return <g key={i} fill="#142b3c" fontFamily="Arial, sans-serif" textAnchor="middle">
+          <path d={`M${labelX} ${y+6}L${x} ${top-4}V${top}`} fill="none" stroke="#142b3c" strokeWidth={0.26}/>
+          <path d={`M${x} ${top}l-0.65 -2.5h1.3Z`}/>
+          <text x={labelX} y={y} fontWeight={700} fontSize={3.5}>{`CSK${fastener}  ${count} OFF`}</text>
+          <text x={labelX} y={y+4.4} fontSize={2.85}>
+            {`Ø${seat.bore} THRU · Ø${seat.mouth} × ${seat.angle}° · ${seat.farSide ? 'FAR' : 'NEAR'} SIDE`}
+          </text>
+        </g>;
+      })}
 
       {/* Overall X Blank Dimension (bottom of flat pattern) */}
       {drawW > 5 && (
